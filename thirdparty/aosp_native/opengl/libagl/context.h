@@ -100,7 +100,7 @@ struct vec4_t {
     };
 };
 
-struct vertex_t {
+struct alignas(32) vertex_t {
     enum {
         // these constant matter for our clipping
         CLIP_L          = 0x0001,   // clipping flags
