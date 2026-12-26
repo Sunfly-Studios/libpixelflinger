@@ -40,7 +40,7 @@ add_library(GLES_android SHARED
     ${PIXELFLINGER_SOURCES}
     ${LIBAGL_SOURCES}
     "${CMAKE_CURRENT_SOURCE_DIR}/shims/etc1_stub.cpp"
-    # Add pixelflinger.def once we wire up exports
+    "${CMAKE_CURRENT_SOURCE_DIR}/pixelflinger.def"
 )
 
 target_include_directories(GLES_android PRIVATE
@@ -78,3 +78,22 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 endif()
 
 target_link_libraries(GLES_android PRIVATE gdi32 user32)
+
+add_executable(test_triangle
+    "tests/test_triangle.cpp"
+)
+target_include_directories(test_triangle PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/shims"
+    "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/aosp_core/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/aosp_native/opengl/include"
+)
+target_compile_definitions(test_triangle PRIVATE
+    WIN32_LEAN_AND_MEAN
+    NOMINMAX
+    EGLAPI=__declspec\(dllimport\)
+    GL_API=__declspec\(dllimport\)
+)
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(test_triangle PRIVATE /FIwin32_compat.h)
+endif()
+target_link_libraries(test_triangle PRIVATE GLES_android gdi32 user32)

@@ -11,12 +11,6 @@ typedef struct hw_module_t {
     const char* name;
     const char* author;
 } hw_module_t;
-// stub_hardware_module_loader
-static inline int hw_get_module(const char* id, const struct hw_module_t** module) {
-    (void)id;
-    if (module) *module = NULL;
-    return -1;
-}
 // gralloc_module_identifier
 #define GRALLOC_HARDWARE_MODULE_ID "gralloc"
 // gralloc_usage_flags
@@ -43,3 +37,32 @@ typedef struct gralloc_module_t {
     int (*lock)(struct gralloc_module_t const* module, buffer_handle_t handle, int usage, int l, int t, int w, int h, void** vaddr);
     int (*unlock)(struct gralloc_module_t const* module, buffer_handle_t handle);
 } gralloc_module_t;
+
+// win32_sw_gralloc_lock_returns_raw_dib_bits
+static int win32_gralloc_lock(struct gralloc_module_t const* module, buffer_handle_t handle, int usage, int l, int t, int w, int h, void** vaddr) {
+    (void)module; (void)usage; (void)l; (void)t; (void)w; (void)h;
+    if (vaddr) *vaddr = (void*)handle;
+    return 0;
+}
+// win32_sw_gralloc_unlock_noop
+static int win32_gralloc_unlock(struct gralloc_module_t const* module, buffer_handle_t handle) {
+    (void)module; (void)handle;
+    return 0;
+}
+// win32_sw_gralloc_register_noop
+static int win32_gralloc_noop(struct gralloc_module_t const* module, buffer_handle_t handle) {
+    (void)module; (void)handle;
+    return 0;
+}
+// return_static_win32_gralloc_module
+static inline int hw_get_module(const char* id, const struct hw_module_t** module) {
+    (void)id;
+    static gralloc_module_t win32_gralloc = {
+        win32_gralloc_noop,
+        win32_gralloc_noop,
+        win32_gralloc_lock,
+        win32_gralloc_unlock
+    };
+    if (module) *module = reinterpret_cast<const hw_module_t*>(&win32_gralloc);
+    return 0;
+}
