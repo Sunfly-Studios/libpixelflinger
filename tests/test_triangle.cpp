@@ -15,13 +15,55 @@ struct Win32NativeWindow : public ANativeWindow {
     HWND hwnd;
     HDC mem_dc;
     HBITMAP dib_bitmap;
+    HBITMAP old_bitmap;
     void* dib_bits;
     int width;
     int height;
+    int pending_width;
+    int pending_height;
     ANativeWindowBuffer buffer;
 
+    // recreate_dib_section_safely_between_frames
+    void recreate_dib(int new_w, int new_h) {
+        if (new_w <= 0 || new_h <= 0) return;
+        if (dib_bitmap) {
+            SelectObject(mem_dc, old_bitmap);
+            DeleteObject(dib_bitmap);
+            dib_bitmap = NULL;
+            dib_bits = NULL;
+        }
+        width = new_w;
+        height = new_h;
+        HDC screen_dc = GetDC(hwnd);
+        BITMAPINFO bmi = {};
+        bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        bmi.bmiHeader.biWidth = width;
+        bmi.bmiHeader.biHeight = -height;
+        bmi.bmiHeader.biPlanes = 1;
+        bmi.bmiHeader.biBitCount = 32;
+        bmi.bmiHeader.biCompression = BI_RGB;
+        dib_bitmap = CreateDIBSection(screen_dc, &bmi, DIB_RGB_COLORS, &dib_bits, NULL, 0);
+        old_bitmap = static_cast<HBITMAP>(SelectObject(mem_dc, dib_bitmap));
+        ReleaseDC(hwnd, screen_dc);
+        buffer.width = width;
+        buffer.height = height;
+        buffer.stride = width;
+        buffer.handle = reinterpret_cast<buffer_handle_t>(dib_bits);
+    }
+
+    // record_pending_resize_from_wm_size
+    void request_resize(int new_w, int new_h) {
+        if (new_w > 0 && new_h > 0) {
+            pending_width = new_w;
+            pending_height = new_h;
+        }
+    }
+
     // initialize_dib_section_and_window_hooks
-    Win32NativeWindow(HWND wnd, int w, int h) : hwnd(wnd), mem_dc(NULL), dib_bitmap(NULL), dib_bits(NULL), width(w), height(h) {
+    Win32NativeWindow(HWND wnd, int w, int h) :
+        hwnd(wnd), mem_dc(NULL), dib_bitmap(NULL), old_bitmap(NULL),
+        dib_bits(NULL), width(w), height(h), pending_width(w), pending_height(h)
+    {
         common.incRef = win32_inc_ref;
         common.decRef = win32_dec_ref;
         setSwapInterval = hook_set_swap_interval;
@@ -35,34 +77,25 @@ struct Win32NativeWindow : public ANativeWindow {
         queueBuffer = hook_queue_buffer;
         cancelBuffer = hook_cancel_buffer;
 
-        // create_top_down_32bpp_bgra_dib_section
+        // create_memory_dc_and_initial_dib
         HDC screen_dc = GetDC(hwnd);
         mem_dc = CreateCompatibleDC(screen_dc);
-        BITMAPINFO bmi = {};
-        bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-        bmi.bmiHeader.biWidth = width;
-        bmi.bmiHeader.biHeight = -height;
-        bmi.bmiHeader.biPlanes = 1;
-        bmi.bmiHeader.biBitCount = 32;
-        bmi.bmiHeader.biCompression = BI_RGB;
-        dib_bitmap = CreateDIBSection(screen_dc, &bmi, DIB_RGB_COLORS, &dib_bits, NULL, 0);
-        SelectObject(mem_dc, dib_bitmap);
         ReleaseDC(hwnd, screen_dc);
 
-        // configure_native_window_buffer_descriptor
+        // configure_static_buffer_metadata_before_dib_alloc
         buffer.common.incRef = win32_inc_ref;
         buffer.common.decRef = win32_dec_ref;
-        buffer.width = width;
-        buffer.height = height;
-        buffer.stride = width;
         buffer.format = HAL_PIXEL_FORMAT_BGRA_8888;
         buffer.usage = 0;
-        buffer.handle = reinterpret_cast<buffer_handle_t>(dib_bits);
+        recreate_dib(w, h);
     }
 
-    // release_gdi_resources
+    // release_gdi_resources_safely
     ~Win32NativeWindow() {
-        if (dib_bitmap) DeleteObject(dib_bitmap);
+        if (dib_bitmap) {
+            SelectObject(mem_dc, old_bitmap);
+            DeleteObject(dib_bitmap);
+        }
         if (mem_dc) DeleteDC(mem_dc);
     }
 
@@ -86,6 +119,9 @@ struct Win32NativeWindow : public ANativeWindow {
     // hand_back_dib_buffer_with_no_fence
     static int hook_dequeue_buffer(struct ANativeWindow* w, struct ANativeWindowBuffer** buf, int* fence_fd) {
         Win32NativeWindow* self = static_cast<Win32NativeWindow*>(w);
+        if (self->pending_width != self->width || self->pending_height != self->height) {
+            self->recreate_dib(self->pending_width, self->pending_height);
+        }
         *buf = &self->buffer;
         if (fence_fd) *fence_fd = -1;
         return 0;
@@ -109,6 +145,13 @@ struct Win32NativeWindow : public ANativeWindow {
 
 // minimal_win32_window_procedure
 static LRESULT CALLBACK win32_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_SIZE) {
+        auto* native_win = reinterpret_cast<Win32NativeWindow*>(GetWindowLongPtrA(hwnd, GWLP_USERDATA));
+        if (native_win && wp != SIZE_MINIMIZED) {
+            native_win->request_resize(LOWORD(lp), HIWORD(lp));
+        }
+        return 0;
+    }
     if (msg == WM_DESTROY) { PostQuitMessage(0); return 0; }
     return DefWindowProcA(hwnd, msg, wp, lp);
 }
@@ -132,6 +175,7 @@ int main() {
 
     // initialize_egl_and_create_window_surface
     Win32NativeWindow native_win(hwnd, win_w, win_h);
+    SetWindowLongPtrA(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&native_win));
     EGLDisplay dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     EGLint major = 0, minor = 0;
     eglInitialize(dpy, &major, &minor);
@@ -171,7 +215,7 @@ int main() {
             TranslateMessage(&msg);
             DispatchMessageA(&msg);
         }
-        glViewport(0, 0, win_w, win_h);
+        glViewport(0, 0, native_win.width, native_win.height);
         glClearColor(0.1f, 0.12f, 0.18f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         glEnableClientState(GL_VERTEX_ARRAY);
