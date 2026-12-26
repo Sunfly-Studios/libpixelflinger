@@ -79,21 +79,26 @@ endif()
 
 target_link_libraries(GLES_android PRIVATE gdi32 user32)
 
-add_executable(test_triangle
-    "tests/test_triangle.cpp"
-)
-target_include_directories(test_triangle PRIVATE
+add_library(pixelflinger_test_common INTERFACE)
+target_include_directories(pixelflinger_test_common INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}/shims"
     "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/aosp_core/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/aosp_native/opengl/include"
 )
-target_compile_definitions(test_triangle PRIVATE
+target_compile_definitions(pixelflinger_test_common INTERFACE
     WIN32_LEAN_AND_MEAN
     NOMINMAX
     EGLAPI=__declspec\(dllimport\)
     GL_API=__declspec\(dllimport\)
 )
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    target_compile_options(test_triangle PRIVATE /FIwin32_compat.h)
+    target_compile_options(pixelflinger_test_common INTERFACE /FIwin32_compat.h)
 endif()
-target_link_libraries(test_triangle PRIVATE GLES_android gdi32 user32)
+target_link_libraries(pixelflinger_test_common INTERFACE GLES_android gdi32 user32)
+
+file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp")
+foreach(test_src ${TEST_SOURCES})
+    get_filename_component(test_name "${test_src}" NAME_WE)
+    add_executable(${test_name} "${test_src}")
+    target_link_libraries(${test_name} PRIVATE pixelflinger_test_common)
+endforeach()
