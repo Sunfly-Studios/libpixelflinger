@@ -51,7 +51,7 @@
 
 // ----------------------------------------------------------------------------
 
-EGLBoolean EGLAPI eglSetSwapRectangleANDROID(EGLDisplay dpy, EGLSurface draw,
+extern "C" EGLBoolean EGLAPI eglSetSwapRectangleANDROID(EGLDisplay dpy, EGLSurface draw,
         EGLint left, EGLint top, EGLint width, EGLint height);
 
 // ----------------------------------------------------------------------------

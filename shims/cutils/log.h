@@ -2,15 +2,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#ifndef LOG_TAG
-#define LOG_TAG "PixelFlinger"
-#endif
-
 #define ALOGV(...) ((void)0)
 #define ALOGD(...) ((void)0)
-#define ALOGI(...) fprintf(stdout, "[I/" LOG_TAG "] " __VA_ARGS__), fprintf(stdout, "\n")
-#define ALOGW(...) fprintf(stderr, "[W/" LOG_TAG "] " __VA_ARGS__), fprintf(stderr, "\n")
-#define ALOGE(...) fprintf(stderr, "[E/" LOG_TAG "] " __VA_ARGS__), fprintf(stderr, "\n")
+#define ALOGI(...) fprintf(stdout, "[I/PixelFlinger] " __VA_ARGS__), fprintf(stdout, "\n")
+#define ALOGW(...) fprintf(stderr, "[W/PixelFlinger] " __VA_ARGS__), fprintf(stderr, "\n")
+#define ALOGE(...) fprintf(stderr, "[E/PixelFlinger] " __VA_ARGS__), fprintf(stderr, "\n")
 
 #define ALOGV_IF(cond, ...) do { if (cond) { ALOGV(__VA_ARGS__); } } while (0)
 #define ALOGD_IF(cond, ...) do { if (cond) { ALOGD(__VA_ARGS__); } } while (0)
