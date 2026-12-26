@@ -1,0 +1,14 @@
+#pragma once
+#include <stdint.h>
+// minimal_fence_sync_stubs
+static inline int sync_wait(int fd, int timeout) {
+    (void)fd;
+    (void)timeout;
+    return 0;
+}
+static inline int sync_merge(const char* name, int fd1, int fd2) {
+    (void)name;
+    (void)fd1;
+    (void)fd2;
+    return -1;
+}
