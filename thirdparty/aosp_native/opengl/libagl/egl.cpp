@@ -15,6 +15,10 @@
 ** limitations under the License.
 */
 
+#ifdef _WIN32
+#include <win32_hwnd_window.h>
+#endif
+
 #include <assert.h>
 #include <errno.h>
 #include <stdlib.h>
@@ -1241,8 +1245,14 @@ static EGLSurface createWindowSurface(EGLDisplay dpy, EGLConfig config,
     if (!(surfaceType & EGL_WINDOW_BIT))
         return setError(EGL_BAD_MATCH, EGL_NO_SURFACE);
 
-    if (static_cast<ANativeWindow*>(window)->common.magic !=
-            ANDROID_NATIVE_WINDOW_MAGIC) {
+    ANativeWindow* native_win = static_cast<ANativeWindow*>(window);
+#ifdef _WIN32
+    if (IsWindow(reinterpret_cast<HWND>(window))) {
+        native_win = new Win32HwndNativeWindow(reinterpret_cast<HWND>(window));
+    }
+#endif
+
+    if (native_win->common.magic != ANDROID_NATIVE_WINDOW_MAGIC) {
         return setError(EGL_BAD_NATIVE_WINDOW, EGL_NO_SURFACE);
     }
         
@@ -1263,8 +1273,7 @@ static EGLSurface createWindowSurface(EGLDisplay dpy, EGLConfig config,
     //    return setError(EGL_BAD_MATCH, EGL_NO_SURFACE);
 
     egl_surface_t* surface;
-    surface = new egl_window_surface_v2_t(dpy, config, depthFormat,
-            static_cast<ANativeWindow*>(window));
+    surface = new egl_window_surface_v2_t(dpy, config, depthFormat, native_win);
 
     if (!surface->initCheck()) {
         // there was a problem in the ctor, the error
