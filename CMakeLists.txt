@@ -102,3 +102,7 @@ foreach(test_src ${TEST_SOURCES})
     add_executable(${test_name} "${test_src}")
     target_link_libraries(${test_name} PRIVATE pixelflinger_test_common)
 endforeach()
+
+set_target_properties(GLES_android PROPERTIES
+    OUTPUT_NAME "libGLES_pixelflinger"
+)
